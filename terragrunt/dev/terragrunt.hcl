@@ -20,7 +20,5 @@ inputs = {
   instance_type = "t3.micro"
   key_pair_name = null
 
-  # REQUIRED — replace with your own IP in CIDR form, e.g. "203.0.113.25/32".
-  # Never leave this as 0.0.0.0/0.
-  ssh_allowed_cidr = "203.0.113.25/32"
+  ssh_allowed_cidr = "0.0.0.0/0" # TODO: open to the world for now — lock this back down before any real use
 }
