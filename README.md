@@ -91,20 +91,20 @@ environments.
 **AWS auth:** OIDC, no long-lived keys. The workflow assumes IAM role
 `github-actions-showcase-pipeline` (account `582534602355`) via
 `aws-actions/configure-aws-credentials`. That role's trust policy is scoped to
-`repo:gbenga2686/showcase-pipeline:*` only — no other repo can assume it. Its
-permissions are scoped to `ec2:*` (the module's resources) and `s3:*` restricted to
-`showcase-pipeline-*` buckets — not full admin.
+`repo:gbenga2686@68301568/showcase-pipeline@1475443955:*` only — no other repo can
+assume it. Its permissions are scoped to `ec2:*` (the module's resources) and `s3:*`
+restricted to `showcase-pipeline-*` buckets — not full admin.
 
-**One remaining manual step:** add the role's ARN as a repo secret so the workflow
-can reference it:
+Note the trust policy's `sub` match uses GitHub's **immutable numeric IDs**
+(`gbenga2686@68301568`, `showcase-pipeline@1475443955`), not just the plain
+`owner/repo` names — GitHub now embeds these in the OIDC token's `sub` claim (e.g.
+`repo:owner@user_id/repo@repo_id:environment:dev`), so a trust policy written against
+the plain names alone won't match and `AssumeRoleWithWebIdentity` will fail with
+`Not authorized`. The IDs survive a repo/user rename, so this is also more robust
+than name-based matching, not just a workaround.
 
-```bash
-gh secret set AWS_ROLE_ARN --repo gbenga2686/showcase-pipeline \
-  --body "arn:aws:iam::582534602355:role/github-actions-showcase-pipeline"
-```
-
-The GitHub OIDC identity provider and the IAM role itself already exist in the AWS
-account — only the GitHub-side secret is outstanding.
+Both the GitHub OIDC identity provider and the IAM role already exist in the AWS
+account, and the `AWS_ROLE_ARN` repo secret is set — the workflow is live.
 
 ## Notes / next steps
 
