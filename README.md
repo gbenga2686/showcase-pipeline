@@ -24,7 +24,7 @@ terraform/                       # the module — no env-specific values, no tfv
 └── s3.tf                        # aws_s3_bucket + versioning + encryption + TLS-only policy
 
 terragrunt/                      # lives outside terraform/ — orchestration only
-├── terragrunt.hcl                # ROOT — shared remote_state (S3 backend) config
+├── root.hcl                      # ROOT — shared remote_state (S3 backend) config
 ├── dev/
 │   └── terragrunt.hcl            # includes root, sets dev's inputs
 └── nonprod/
@@ -37,23 +37,18 @@ to the module at `terraform/`.
 
 ## Remote state
 
-The root `terragrunt/terragrunt.hcl` configures one S3 bucket shared by both
+The root `terragrunt/root.hcl` configures one S3 bucket shared by both
 environments, with **native S3 state locking** (`use_lockfile = true`,
 Terraform ≥ 1.10 — no DynamoDB table needed) and a per-environment state key via
 `path_relative_to_include()` (resolves to `dev/terraform.tfstate` /
 `nonprod/terraform.tfstate`).
 
-**One-time setup** — the bucket must exist before Terraform can write to it. Run this
-once from either env folder:
-
-```bash
-cd terragrunt/dev
-terragrunt backend bootstrap
-```
-
-This creates `showcase-pipeline-tfstate-<your-account-id>` with versioning,
-encryption, and public access blocked, applied automatically by Terragrunt. It covers
-both environments since they share the one bucket.
+Current Terragrunt (1.0.x) no longer auto-creates the backend bucket the way older
+versions did — plain `terragrunt plan`/`init` will fail with a "bucket doesn't exist"
+error until it's bootstrapped. Rather than remembering a separate one-time step,
+every command below passes `--backend-bootstrap`, which checks/creates the bucket
+(versioning + encryption + public access block, applied automatically) before running
+— idempotent, so it's a no-op once the bucket already exists.
 
 ## Usage
 
@@ -61,9 +56,15 @@ both environments since they share the one bucket.
 cd terragrunt/dev        # or terragrunt/nonprod
 # edit terragrunt.hcl — set ssh_allowed_cidr to YOUR IP/32, never 0.0.0.0/0
 
-terragrunt init
-terragrunt plan
-terragrunt apply
+terragrunt init  --backend-bootstrap
+terragrunt plan  --backend-bootstrap
+terragrunt apply --backend-bootstrap
+```
+
+To avoid typing the flag every time, export it once per shell session instead:
+
+```bash
+export TG_BACKEND_BOOTSTRAP=true
 ```
 
 Each env's `terragrunt.hcl` sets `terraform { source = "../../terraform" }`, so
@@ -77,6 +78,33 @@ To change an environment's CIDR, instance size, AZ, etc., edit that env's
 `aws_region` and `project_name` come from the root config (via `include ... { expose
 = true }` + `include.root.locals`), so they only need to change in one place for both
 environments.
+
+## CI (GitHub Actions)
+
+`.github/workflows/terraform-dev.yml` runs on a GitHub-hosted runner, scoped to the
+`dev` environment only, triggered on any push that touches `terraform/` or
+`terragrunt/`:
+
+- **Any branch other than `main`/`master`** → `terragrunt plan` (read-only, no changes).
+- **`main` or `master`** → `terragrunt apply -auto-approve`.
+
+**AWS auth:** OIDC, no long-lived keys. The workflow assumes IAM role
+`github-actions-showcase-pipeline` (account `582534602355`) via
+`aws-actions/configure-aws-credentials`. That role's trust policy is scoped to
+`repo:gbenga2686/showcase-pipeline:*` only — no other repo can assume it. Its
+permissions are scoped to `ec2:*` (the module's resources) and `s3:*` restricted to
+`showcase-pipeline-*` buckets — not full admin.
+
+**One remaining manual step:** add the role's ARN as a repo secret so the workflow
+can reference it:
+
+```bash
+gh secret set AWS_ROLE_ARN --repo gbenga2686/showcase-pipeline \
+  --body "arn:aws:iam::582534602355:role/github-actions-showcase-pipeline"
+```
+
+The GitHub OIDC identity provider and the IAM role itself already exist in the AWS
+account — only the GitHub-side secret is outstanding.
 
 ## Notes / next steps
 
