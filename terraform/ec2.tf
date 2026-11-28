@@ -3,8 +3,11 @@ data "aws_ami" "amazon_linux" {
   owners      = ["amazon"]
 
   filter {
-    name   = "name"
-    values = ["al2023-ami-*-x86_64"]
+    name = "name"
+    # Pins to the plain base AL2023 image (al2023-ami-2023.<version>-...), excluding
+    # variants like al2023-ami-ecs-hvm-* or al2023-ami-minimal-* that also match a
+    # looser "al2023-ami-*" pattern.
+    values = ["al2023-ami-2023.*-x86_64"]
   }
 
   filter {
@@ -33,5 +36,12 @@ resource "aws_instance" "web" {
 
   tags = {
     Name = "${var.project_name}-web"
+  }
+
+  lifecycle {
+    # ami is ForceNew — without this, a routine apply after AWS publishes a newer
+    # AL2023 build would destroy/recreate this instance. Re-roll the AMI deliberately
+    # (e.g. terraform taint / remove this block for a one-off apply) instead.
+    ignore_changes = [ami]
   }
 }

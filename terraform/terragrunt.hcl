@@ -27,3 +27,12 @@ remote_state {
     use_lockfile = true
   }
 }
+
+# Feed the same locals used for the backend into the terraform variables, so
+# aws_region/project_name have a single source of truth when run via terragrunt
+# (the apply path this repo documents). The defaults in variables.tf only apply
+# to a standalone `terraform apply` run outside terragrunt.
+inputs = {
+  aws_region   = local.aws_region
+  project_name = local.project_name
+}

@@ -1,4 +1,8 @@
 variable "aws_region" {
+  # When run via Terragrunt (the documented path), this is supplied by
+  # terragrunt.hcl's inputs block, which shares a single source of truth with
+  # the backend bucket's region/name. The default below only applies to a
+  # standalone `terraform apply` run outside terragrunt.
   description = "AWS region to deploy into"
   type        = string
   default     = "eu-west-2"
